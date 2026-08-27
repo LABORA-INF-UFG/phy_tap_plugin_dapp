@@ -1,0 +1,4 @@
+pyzmq>=25.0
+numpy>=1.21
+# Only required for the scheduler-result visualizer (zmq_sched_grid_visualizer.py).
+matplotlib>=3.5

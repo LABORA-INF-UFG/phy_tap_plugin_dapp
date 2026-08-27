@@ -64,3 +64,90 @@ expert_phy:
 ```
 
 Alternatively, those same configuration parameters can be passed through the console when starting the gNB binary by adding `expert_phy --enable_phy_tap=true --enable_quiet_processing=true,log_level=warning`
+
+## Dynamic blocked CRBs from the dApp (incumbent detection closed loop)
+
+The PHY tap can also act as the receiving end of the blocked-CRB control loop: when an incumbent is detected in the
+spectrum, the dApp (`zmq_ul_symbol_server.py`) PUSHes a simple indication message (no encoding/decoding) that updates
+the scheduler's blocked CRBs on the gNB.
+
+- On the gNB, enable the indication subscriber thread by adding `blocked_crbs_indication=$BIND$` to `phy_tap_arguments`
+  (the ZMQ PULL bind address the dApp connects to, e.g. `tcp://*:5560`):
+
+  ```
+  expert_phy:
+    enable_phy_tap: true
+    phy_tap_arguments: tap_ul_symbol=tcp://*:5556,blocked_crbs_indication=tcp://*:5560,log_level=info
+  ```
+
+- On the dApp side, run the incumbent detector pointing its indication PUSH socket at the gNB address:
+
+  ```bash
+  python3 zmq_ul_symbol_server.py --address tcp://localhost:5556 --indication-address tcp://localhost:5560
+  ```
+
+The indication message is a plain-text, comma-separated line: `frame,slot[,prb0,prb1,...]`. An empty PRB list clears
+the previously blocked CRBs. The dApp analyses every received capture and emits an indication on every one, so a sudden
+incumbent is reflected within one capture period (~1 frame). The received PRBs are interpreted as CRB indices and take
+precedence over the static `OCUDU_BLOCKED_CRBS_MOCK`/yml mock configuration. A dedicated subscriber thread updates a
+mutex-protected shared provider; the scheduler only reads it briefly at each slot boundary, so the loop never disrupts
+the scheduling path.
+
+Useful dApp options (`python3 zmq_ul_symbol_server.py --help`):
+`--noise-floor-threshold` (dB, default 53) flags subcarriers above this level; `--average-window` (default 3) sets the
+rolling-average size; `--subcarrier-offset` (default 0) shifts the subcarrier→PRB mapping; `--prb-guard` (default 0)
+blocks `N` guard PRBs on each side of every detected PRB.
+
+## Scheduler-result visualizer (blocked CRBs + allocations)
+
+In addition to the PHY tap, OCUDU can publish the per-slot scheduling decisions (and the blocked CRBs) over ZeroMQ.
+This is a visualization/testing aid for the blocked-CRB feature. It lets you visually confirm that the blocked CRBs are
+propagated to the UEs and do not disrupt the operation of the UEs: the blocked region is shaded in the grid and no
+PDSCH/PUSCH/PUCCH allocation is placed on it.
+
+### Enable the publisher in the gNB
+
+The publisher is compiled in when ZeroMQ is available. Enable it at runtime with the `OCUDU_SCHED_VISUALIZER_ZMQ`
+environment variable, which holds the ZMQ bind address:
+
+```bash
+OCUDU_SCHED_VISUALIZER_ZMQ=tcp://*:5557 ./gnb -c gnb.yml
+```
+
+### Configure the blocked-CRB mock
+
+Blocked CRBs can be configured (this is a testing mock, meant to be replaced by an external policy source):
+
+- Through the cell configuration (gnb yml), under `cell_cfg.scheduler`:
+
+```yaml
+cell_cfg:
+  scheduler:
+    blocked_crbs: ["0-15", "40-45"]
+```
+
+  Each entry is a `start-stop` CRB range. A CRB in any of these ranges is treated as occupied on all symbols, so no
+  allocation (data, control or fallback) is scheduled on it.
+
+- Or with the `OCUDU_BLOCKED_CRBS_MOCK` environment variable, which takes precedence over the yml configuration and
+  accepts a comma-separated list of ranges (e.g. `OCUDU_BLOCKED_CRBS_MOCK="0-15,40-45"`). The legacy value `1` blocks
+  the middle third of the carrier.
+
+### Run the visualizer
+
+```bash
+python3 zmq_sched_grid_visualizer.py --address tcp://localhost:5557
+```
+
+It connects with a ZMQ PULL socket and renders a live per-slot grid (OFDM symbol x CRB) with the blocked CRBs shaded
+and the allocations colored per channel (PDSCH, PUSCH, PUCCH, SSB, SIB, RAR, Paging). It also keeps running counters of
+allocations that overlap the blocked region; they must stay at zero if the blocked-CRB policy is respected.
+
+Useful options:
+
+- `--save-dir DIR` to dump a PNG of every slot to `DIR` (works headless without a display).
+- `--no-live` to disable the interactive window.
+- `--print-every N` to control how often the verification counters are printed (`0` disables).
+
+The `zmq_ul_symbol_server.py` script (UL symbol tap) can be run alongside the visualizer to cross-check the received
+UL spectrum: the blocked CRBs appear as a low-energy region where the UE does not transmit.
