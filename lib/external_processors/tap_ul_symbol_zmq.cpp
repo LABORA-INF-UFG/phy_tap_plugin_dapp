@@ -28,14 +28,13 @@ void tap_ul_symbol_zmq::capture_and_send(const resource_grid_reader& grid_reader
   // Validate that the target symbol is within the grid dimensions.
   unsigned nof_symbols = grid_reader.get_nof_symbols();
   if (target_symbol >= nof_symbols) {
-    logger.warning("Target symbol {} exceeds grid dimensions ({} symbols). Skipping capture.",
-                   target_symbol,
-                   nof_symbols);
+    logger.warning(
+        "Target symbol {} exceeds grid dimensions ({} symbols). Skipping capture.", target_symbol, nof_symbols);
     return;
   }
 
-  unsigned nof_ports  = grid_reader.get_nof_ports();
-  unsigned nof_subc   = grid_reader.get_nof_subc();
+  unsigned nof_ports = grid_reader.get_nof_ports();
+  unsigned nof_subc  = grid_reader.get_nof_subc();
 
   logger.debug("Capturing UL symbol: slot={}, symbol={}, ports={}, subc={}",
                slot.slot_index(),
@@ -54,8 +53,8 @@ void tap_ul_symbol_zmq::capture_and_send(const resource_grid_reader& grid_reader
   uint32_t frame_u32  = static_cast<uint32_t>(slot.sfn());
   uint32_t slot_u32   = static_cast<uint32_t>(slot.slot_index());
   uint32_t symbol_u32 = static_cast<uint32_t>(target_symbol);
-  std::memcpy(&send_buffer[0], &frame_u32,  sizeof(uint32_t));
-  std::memcpy(&send_buffer[1], &slot_u32,   sizeof(uint32_t));
+  std::memcpy(&send_buffer[0], &frame_u32, sizeof(uint32_t));
+  std::memcpy(&send_buffer[1], &slot_u32, sizeof(uint32_t));
   std::memcpy(&send_buffer[2], &symbol_u32, sizeof(uint32_t));
 
   // Temporary buffer for reading one symbol's worth of cbf16_t data from the grid.
@@ -74,8 +73,8 @@ void tap_ul_symbol_zmq::capture_and_send(const resource_grid_reader& grid_reader
   }
 
   // Send the buffer asynchronously via ZMQ.
-  bool success = deps->get_executor().defer(
-      [this, buff = std::move(send_buffer)]() { deps->get_backend().send_buffer(buff); });
+  bool success =
+      deps->get_executor().defer([this, buff = std::move(send_buffer)]() { deps->get_backend().send_buffer(buff); });
   if (!success) {
     logger.warning("Failed to defer send buffer task for UL symbol tap.");
   }

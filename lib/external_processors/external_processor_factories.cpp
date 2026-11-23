@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: Copyright (C) 2021-2026 Software Radio Systems Limited
 // SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 
+#include "blocked_crbs_subscriber.h"
 #include "external_ul_processor_example_impl.h"
 #include "external_ul_processor_factory.h"
 #include "tap_ul_resource_grid_epre_zmq.h"
 #include "tap_ul_symbol_zmq.h"
 #include "zmq_server_backend.h"
-#include "blocked_crbs_subscriber.h"
 #include "ocudu/support/executors/task_worker.h"
 
 using namespace ocudu;
@@ -164,7 +164,7 @@ ocudu::create_external_ul_procesor_example_factory(unsigned                     
   // subscribes to the dApp's indication messages and updates the scheduler's blocked CRBs. The subscriber is a
   // singleton decoupled from this factory's lifetime (see start_blocked_crbs_subscriber).
   std::smatch match;
-  std::regex blocked_crbs_regex(R"(blocked_crbs_indication=([^,;]*))");
+  std::regex  blocked_crbs_regex(R"(blocked_crbs_indication=([^,;]*))");
   if (std::regex_search(processor_arguments, match, blocked_crbs_regex)) {
     start_blocked_crbs_subscriber(match[1].str());
   }
@@ -180,10 +180,11 @@ ocudu::create_external_ul_procesor_example_factory(unsigned                     
   }
 
   // Try parsing the UL symbol tap ZMQ binding address (mirrors OAI T_GNB_PHY_UL_FREQ_SENSING_SYMBOL behaviour).
-  unsigned target_symbol      = 12;
-  int      target_slot        = 8;
-  unsigned sampling_threshold = 1;
-  std::string symbol_tap_address = parse_ul_symbol_tap_args(processor_arguments, target_symbol, target_slot, sampling_threshold);
+  unsigned    target_symbol      = 12;
+  int         target_slot        = 8;
+  unsigned    sampling_threshold = 1;
+  std::string symbol_tap_address =
+      parse_ul_symbol_tap_args(processor_arguments, target_symbol, target_slot, sampling_threshold);
   if (!symbol_tap_address.empty()) {
     // Create a factory that wraps the base factory with the UL symbol ZMQ tap.
     factory = std::make_shared<tap_ul_symbol_zmq_factory>(
