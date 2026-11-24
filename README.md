@@ -88,15 +88,19 @@ the scheduler's blocked CRBs on the gNB.
 
 The indication message is a plain-text, comma-separated line: `frame,slot[,prb0,prb1,...]`. An empty PRB list clears
 the previously blocked CRBs. The dApp analyses every received capture and emits an indication on every one, so a sudden
-incumbent is reflected within one capture period (~1 frame). The received PRBs are interpreted as CRB indices and take
-precedence over the static `OCUDU_BLOCKED_CRBS_MOCK`/yml mock configuration. A dedicated subscriber thread updates a
-mutex-protected shared provider; the scheduler only reads it briefly at each slot boundary, so the loop never disrupts
-the scheduling path.
+incumbent is reflected within one capture period (~1 frame). The last non-empty list is held for `--hold-ms` after the
+last detection, so a marginal threshold does not alternate between blocking and clearing. The received PRBs are
+interpreted as CRB indices and take precedence over the static `OCUDU_BLOCKED_CRBS_MOCK`/yml mock configuration. A
+dedicated subscriber thread updates a mutex-protected shared provider; the scheduler only reads it briefly at each slot
+boundary, so the loop never disrupts the scheduling path. The scheduler discards CRBs outside the carrier, logs a
+warning, and prints both the received and the effective blocked set.
 
 Useful dApp options (`python3 zmq_ul_symbol_server.py --help`):
 `--noise-floor-threshold` (dB, default 53) flags subcarriers above this level; `--average-window` (default 3) sets the
 rolling-average size; `--subcarrier-offset` (default 0) shifts the subcarrier→PRB mapping; `--prb-guard` (default 0)
-blocks `N` guard PRBs on each side of every detected PRB.
+blocks `N` guard PRBs on each side of every detected PRB; `--hold-ms` (default 200) keeps the last blocked set after
+the last detection; `--nof-crbs` (default 0, no check) discards detected PRBs outside `[0, nof_crbs)`, e.g. `52` for
+10 MHz at 15 kHz.
 
 ## Scheduler-result visualizer (blocked CRBs + allocations)
 

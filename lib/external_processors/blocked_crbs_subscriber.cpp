@@ -4,6 +4,8 @@
 #include "blocked_crbs_subscriber.h"
 #include "ocudu/support/blocked_crbs_provider.h"
 #include "ocudu/support/error_handling.h"
+#include "fmt/format.h"
+#include "fmt/ranges.h"
 #include <cerrno>
 #include <charconv>
 #include <chrono>
@@ -106,9 +108,8 @@ void blocked_crbs_subscriber::handle_message(const void* data, size_t size)
   std::vector<uint32_t> fields;
   size_t                pos = 0;
   while (pos < line.size()) {
-    const size_t          comma = line.find(',', pos);
-    const std::string_view field =
-        comma == std::string_view::npos ? line.substr(pos) : line.substr(pos, comma - pos);
+    const size_t           comma = line.find(',', pos);
+    const std::string_view field = comma == std::string_view::npos ? line.substr(pos) : line.substr(pos, comma - pos);
     if (field.empty()) {
       // An empty field is only allowed as a trailing comma (nothing after it).
       if (comma == std::string_view::npos or comma + 1 >= line.size()) {
@@ -134,10 +135,11 @@ void blocked_crbs_subscriber::handle_message(const void* data, size_t size)
     return;
   }
 
-  const uint32_t      frame = fields[0];
-  const uint32_t      slot  = fields[1];
+  const uint32_t        frame             = fields[0];
+  const uint32_t        slot              = fields[1];
+  const size_t          nof_received_prbs = fields.size() - 2;
   std::vector<uint16_t> prbs;
-  prbs.reserve(fields.size() - 2);
+  prbs.reserve(nof_received_prbs);
   for (size_t i = 2; i < fields.size(); ++i) {
     if (fields[i] > MAX_NR_PRB) {
       logger.warning("Blocked-CRB indication PRB {} out of range, ignoring", fields[i]);
@@ -145,7 +147,16 @@ void blocked_crbs_subscriber::handle_message(const void* data, size_t size)
     }
     prbs.push_back(static_cast<uint16_t>(fields[i]));
   }
+  if (prbs.size() != nof_received_prbs) {
+    logger.warning("Blocked-CRB indication: {} of {} PRB(s) ignored as out of range",
+                   nof_received_prbs - prbs.size(),
+                   nof_received_prbs);
+  }
 
   get_blocked_crbs_provider().set_blocked_crbs(frame, slot, prbs);
-  logger.info("Blocked-CRB indication from dApp (frame={}, slot={}, nof_prbs={})", frame, slot, prbs.size());
+  logger.info("Blocked-CRB indication from dApp (frame={}, slot={}, nof_prbs={}): {}",
+              frame,
+              slot,
+              prbs.size(),
+              fmt::format("{}", fmt::join(prbs, ",")));
 }
